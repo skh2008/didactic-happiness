@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ফেক ভিডিও কল</title>
+  <title>ফেক ভিডিও কল · বড় ক্যামেরা</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
@@ -11,7 +11,7 @@
     .phone-frame{width:100%;max-width:100%;height:100vh;background:#1a1a1a;overflow:hidden;position:relative;display:flex;flex-direction:column}
     .video-container{flex:1;background:#0f0f0f;position:relative;overflow:hidden}
     #remoteVideo{width:100%;height:100%;object-fit:cover;background:#1e1e1e;display:block}
-    .local-camera{position:absolute;bottom:20px;right:20px;width:110px;height:150px;border-radius:24px;border:2px solid rgba(255,255,255,0.3);background:#222;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,0.7);z-index:10;transition:all 0.2s ease}
+    .local-camera{position:absolute;bottom:30px;right:30px;width:320px;height:420px;border-radius:28px;border:4px solid rgba(255,255,255,0.5);background:#222;overflow:hidden;box-shadow:0 8px 40px rgba(0,0,0,0.9);z-index:10;transition:all 0.3s ease}
     #localVideo{width:100%;height:100%;object-fit:cover;background:#2a2a2a;display:block}
     .call-header{position:absolute;top:50px;left:0;right:0;text-align:center;color:#fff;z-index:20;pointer-events:none;text-shadow:0 2px 12px rgba(0,0,0,0.8)}
     .call-header h2{font-size:22px;font-weight:600;letter-spacing:0.5px;background:rgba(0,0,0,0.3);display:inline-block;padding:6px 22px;border-radius:40px;backdrop-filter:blur(4px)}
@@ -23,6 +23,7 @@
     .ctrl-btn.mic{background:#2d2d2d}
     .ctrl-btn.video-toggle{background:#2d2d2d}
     .ctrl-btn.speaker{background:#2d2d2d}
+    .ctrl-btn.camera-switch{background:#2d2d2d}
     .fake-player-wrapper{background:rgba(0,0,0,0.85);backdrop-filter:blur(12px);padding:8px 14px 10px;border-top:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:8px}
     .fake-player-wrapper .label{color:#aaa;font-size:10px;font-weight:300;letter-spacing:0.2px;display:flex;align-items:center;gap:5px;white-space:nowrap}
     .fake-player-wrapper .label i{font-size:12px;color:#5f8bff}
@@ -38,7 +39,19 @@
     .upload-btn-wrapper label{color:#fff;font-size:13px;font-weight:400;cursor:pointer;display:flex;align-items:center;gap:8px}
     .upload-btn-wrapper i{color:#5f8bff;font-size:16px}
     .upload-btn-wrapper input[type="file"]{display:none}
-    @media(max-width:440px){.local-camera{width:90px;height:130px;bottom:100px;right:14px}.upload-btn-wrapper{bottom:160px}.fake-player-wrapper .player-controls input[type="range"]{width:60px}}
+    
+    /* ডেস্কটপের জন্য আরও বড় */
+    @media(min-width:1024px){
+      .local-camera{width:400px;height:520px;bottom:40px;right:40px;border-width:5px;border-radius:32px}
+    }
+    @media(min-width:768px) and (max-width:1023px){
+      .local-camera{width:300px;height:400px;bottom:30px;right:30px;border-width:4px}
+    }
+    @media(max-width:440px){
+      .local-camera{width:130px;height:180px;bottom:100px;right:14px;border-width:2px;border-radius:20px}
+      .upload-btn-wrapper{bottom:160px}
+      .fake-player-wrapper .player-controls input[type="range"]{width:60px}
+    }
   </style>
 </head>
 <body>
@@ -64,7 +77,7 @@
     <button class="ctrl-btn video-toggle" id="videoToggleBtn"><i class="fas fa-video"></i></button>
     <button class="ctrl-btn end-call" id="endCallBtn"><i class="fas fa-phone-slash"></i></button>
     <button class="ctrl-btn speaker" id="speakerBtn"><i class="fas fa-volume-up"></i></button>
-    <button class="ctrl-btn" id="moreBtn"><i class="fas fa-ellipsis-v"></i></button>
+    <button class="ctrl-btn camera-switch" id="cameraSwitchBtn"><i class="fas fa-sync-alt"></i></button>
   </div>
   <div class="fake-player-wrapper">
     <div class="label">
@@ -90,31 +103,107 @@
     const micBtn = document.getElementById('micBtn');
     const videoToggleBtn = document.getElementById('videoToggleBtn');
     const speakerBtn = document.getElementById('speakerBtn');
-    const moreBtn = document.getElementById('moreBtn');
+    const cameraSwitchBtn = document.getElementById('cameraSwitchBtn');
     const videoUpload = document.getElementById('videoUpload');
     let isPlaying = true;
     let isMicMuted = false;
     let isVideoOff = false;
     let isSpeakerOn = false;
     let isDragging = false;
+    let currentFacingMode = 'user';
+    let localStream = null;
+
     const DEFAULT_VIDEO = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
     remoteVideo.src = DEFAULT_VIDEO;
     remoteVideo.load();
-    async function initLocalCamera() {
+
+    // ----- ওয়াইড ভিউ সহ ফ্রন্ট ক্যামেরা (বড় সাইজ) -----
+    async function initLocalCamera(facingMode = 'user') {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 320 }, height: { ideal: 400 } },
+        if (localStream) {
+          localStream.getTracks().forEach(t => t.stop());
+          localStream = null;
+        }
+        
+        // উচ্চ রেজোলিউশন এবং ওয়াইড ভিউ
+        const constraints = {
+          video: { 
+            facingMode: facingMode,
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            aspectRatio: { ideal: 1.7777777778 }
+          },
           audio: false
-        });
+        };
+        
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        localStream = stream;
         localVideo.srcObject = stream;
-        localVideo.play();
+        await localVideo.play();
+        
+        // মিরর ডিফল্ট (ফ্রন্ট ক্যামেরার জন্য)
+        localVideo.style.transform = 'scaleX(-1)';
+        localVideo.style.objectFit = 'cover';
+        
       } catch (err) {
-        localVideo.poster = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="300" viewBox="0 0 200 300"%3E%3Crect fill="%23333" width="200" height="300"/%3E%3Ccircle cx="100" cy="120" r="50" fill="%23555"/%3E%3Ccircle cx="80" cy="110" r="8" fill="%23aaa"/%3E%3Ccircle cx="120" cy="110" r="8" fill="%23aaa"/%3E%3Cpath d="M70 160 Q100 190 130 160" stroke="%23aaa" stroke-width="6" fill="none"/%3E%3C/svg%3E';
-        localVideo.style.objectFit = 'contain';
-        localVideo.style.background = '#1a1a1a';
+        console.warn('Camera error:', err);
+        // ফ্যালব্যাক
+        try {
+          const fallbackConstraints = {
+            video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          };
+          const stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+          localStream = stream;
+          localVideo.srcObject = stream;
+          await localVideo.play();
+          localVideo.style.transform = 'scaleX(-1)';
+          localVideo.style.objectFit = 'cover';
+        } catch (fallbackErr) {
+          localVideo.poster = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="200" height="300" viewBox="0 0 200 300"%3E%3Crect fill="%23333" width="200" height="300"/%3E%3Ccircle cx="100" cy="120" r="50" fill="%23555"/%3E%3Ccircle cx="80" cy="110" r="8" fill="%23aaa"/%3E%3Ccircle cx="120" cy="110" r="8" fill="%23aaa"/%3E%3Cpath d="M70 160 Q100 190 130 160" stroke="%23aaa" stroke-width="6" fill="none"/%3E%3C/svg%3E';
+          localVideo.style.objectFit = 'contain';
+          localVideo.style.background = '#1a1a1a';
+          localVideo.style.transform = 'scaleX(1)';
+        }
       }
     }
-    initLocalCamera();
+
+    // ফ্রন্ট ক্যামেরা দিয়ে শুরু
+    initLocalCamera('user');
+
+    // ----- ক্যামেরা সুইচ -----
+    cameraSwitchBtn.addEventListener('click', async () => {
+      const newMode = (currentFacingMode === 'user') ? 'environment' : 'user';
+      currentFacingMode = newMode;
+      await initLocalCamera(newMode);
+      localVideo.style.transform = 'scaleX(-1)';
+    });
+
+    // ----- মিরর টগল (ডাবল ক্লিক বা M কী) -----
+    const localCameraDiv = document.getElementById('localCamera');
+    localCameraDiv.addEventListener('dblclick', function(e) {
+      e.stopPropagation();
+      const currentTransform = localVideo.style.transform;
+      if (currentTransform === 'scaleX(-1)' || currentTransform === '') {
+        localVideo.style.transform = 'scaleX(1)';
+      } else {
+        localVideo.style.transform = 'scaleX(-1)';
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'm' || e.key === 'M') {
+        const currentTransform = localVideo.style.transform;
+        if (currentTransform === 'scaleX(-1)' || currentTransform === '') {
+          localVideo.style.transform = 'scaleX(1)';
+        } else {
+          localVideo.style.transform = 'scaleX(-1)';
+        }
+        e.preventDefault();
+      }
+    });
+
+    // ----- ভিডিও আপলোড -----
     videoUpload.addEventListener('change', function(e) {
       const file = e.target.files[0];
       if (file) {
@@ -131,10 +220,13 @@
         }, 2000);
       }
     });
+
+    // ----- প্লেয়ার কন্ট্রোল -----
     remoteVideo.addEventListener('loadedmetadata', () => {
       progressSlider.max = 100;
       updateTimeDisplay();
     });
+
     remoteVideo.addEventListener('timeupdate', () => {
       if (!isDragging && remoteVideo.duration) {
         const progress = (remoteVideo.currentTime / remoteVideo.duration) * 100;
@@ -142,12 +234,14 @@
         updateTimeDisplay();
       }
     });
+
     remoteVideo.addEventListener('ended', () => {
       progressSlider.value = 100;
       playPauseIcon.className = 'fas fa-play';
       isPlaying = false;
       updateTimeDisplay();
     });
+
     function updateTimeDisplay() {
       if (remoteVideo.duration) {
         const current = remoteVideo.currentTime || 0;
@@ -162,6 +256,7 @@
         timeDisplay.textContent = '0:00';
       }
     }
+
     function togglePlayPause() {
       if (remoteVideo.paused) {
         remoteVideo.play().catch(() => {});
@@ -173,7 +268,10 @@
         isPlaying = false;
       }
     }
+
     playPauseBtn.addEventListener('click', togglePlayPause);
+    remoteVideo.addEventListener('click', togglePlayPause);
+
     progressSlider.addEventListener('mousedown', () => { isDragging = true; });
     progressSlider.addEventListener('mouseup', () => { isDragging = false; });
     progressSlider.addEventListener('touchstart', () => { isDragging = true; });
@@ -186,6 +284,8 @@
         updateTimeDisplay();
       }
     });
+
+    // ----- কল কন্ট্রোল -----
     endCallBtn.addEventListener('click', () => {
       remoteVideo.pause();
       remoteVideo.currentTime = 0;
@@ -206,11 +306,13 @@
         isPlaying = true;
       }, 2000);
     });
+
     micBtn.addEventListener('click', () => {
       isMicMuted = !isMicMuted;
       micBtn.style.background = isMicMuted ? '#4a4a4a' : '#2a2a2a';
       micBtn.innerHTML = isMicMuted ? '<i class="fas fa-microphone-slash"></i>' : '<i class="fas fa-microphone"></i>';
     });
+
     videoToggleBtn.addEventListener('click', () => {
       isVideoOff = !isVideoOff;
       const localCam = document.getElementById('localCamera');
@@ -224,26 +326,30 @@
         videoToggleBtn.innerHTML = '<i class="fas fa-video"></i>';
       }
     });
+
     speakerBtn.addEventListener('click', () => {
       isSpeakerOn = !isSpeakerOn;
       speakerBtn.style.background = isSpeakerOn ? '#4a4a4a' : '#2a2a2a';
       speakerBtn.innerHTML = isSpeakerOn ? '<i class="fas fa-volume-up"></i>' : '<i class="fas fa-volume-off"></i>';
     });
-    moreBtn.addEventListener('click', () => {
-      alert('অতিরিক্ত অপশন (ফেক)');
-    });
+
+    // অটো প্লে
     remoteVideo.addEventListener('canplaythrough', () => {
       remoteVideo.play().catch(() => {});
       playPauseIcon.className = 'fas fa-pause';
       isPlaying = true;
     });
+
     setTimeout(() => {
       if (remoteVideo.paused) {
         remoteVideo.play().catch(() => {});
       }
     }, 1000);
-    remoteVideo.addEventListener('click', togglePlayPause);
+
     progressSlider.value = 0;
+
+    console.log('📷 ক্যামেরা সাইজ বড় করা হয়েছে!');
+    console.log('💡 মিরর টগল: লোকাল ক্যামেরায় ডাবল-ক্লিক করুন অথবা "M" কী চাপুন');
   })();
 </script>
 </body>
